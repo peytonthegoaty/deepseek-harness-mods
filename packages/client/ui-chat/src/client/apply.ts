@@ -330,6 +330,8 @@ export function apply(ctx: Context): void {
                 // Fork or child-title failure leaves the source view unchanged.
               })
           },
+          rerun: (messageId, text) => ctx.uiWorkspace.rewindSession(sessionId, messageId, text)
+            .then(() => null, (error: unknown) => error instanceof Error ? error.message : String(error)),
         }
       },
     }, ChatView)

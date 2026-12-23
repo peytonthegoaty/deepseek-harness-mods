@@ -141,6 +141,7 @@ class FakeSessions implements ISessions {
   readonly list: MutableSource<SessionListState>
   readonly create: ReturnType<typeof vi.fn<ISessions['create']>>
   readonly fork = vi.fn<ISessions['fork']>(async () => sid('forked'))
+  readonly rewind = vi.fn<ISessions['rewind']>(async () => sid('again'))
   readonly retained: RetainedSession[] = []
   readonly refreshProjections = vi.fn<ISessions['refreshProjections']>(() => Promise.resolve())
   readonly retain = vi.fn<ISessions['retain']>((target) => {
@@ -649,6 +650,31 @@ describe('UiWorkspaceService', () => {
     expect(b.sessions.retain).not.toHaveBeenCalled()
     expect(b.selectPanel).not.toHaveBeenCalled()
     expect(b.sessions.retained[0]!.release).not.toHaveBeenCalled()
+  })
+
+  it('replaces a chat with its retry: opens the child, keeps the pin, archives the source', async () => {
+    const b = bench({ workspaces: { ...workspaceState([workspace('a', [sid('source')])]), pinnedSessionIds: [sid('source')] } })
+    const message = 'm1' as Parameters<ISessions['rewind']>[0]['messageId']
+    const archived = vi.spyOn(b.workspaces, 'archiveSession')
+    const pinned = vi.spyOn(b.workspaces, 'pinSession')
+    await b.uiWorkspace.rewindSession(sid('source'), message, 'changed')
+    expect(b.sessions.rewind).toHaveBeenCalledExactlyOnceWith({ sessionId: sid('source'), messageId: message, text: 'changed' })
+    expect(b.sessions.retain.mock.lastCall?.[0]).toBe(sid('again'))
+    expect(pinned).toHaveBeenCalledExactlyOnceWith(sid('again'))
+    expect(archived).toHaveBeenCalledExactlyOnceWith(sid('source'), {})
+
+    // Background work refuses the archive: the retry stands and the old chat stays listed.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    archived.mockRejectedValueOnce(new Error('active work'))
+    await expect(b.uiWorkspace.rewindSession(sid('source'), message)).resolves.toBeUndefined()
+    expect(warn).toHaveBeenCalledOnce()
+    warn.mockRestore()
+
+    // A refused retry changes nothing.
+    archived.mockClear()
+    b.sessions.rewind.mockRejectedValueOnce(new Error('busy'))
+    await expect(b.uiWorkspace.rewindSession(sid('source'), message)).rejects.toThrow('busy')
+    expect(archived).not.toHaveBeenCalled()
   })
 
   it.each([undefined, false, true])('forwards migration permission %s without retaining or selecting a Session', async (allowMigration) => {

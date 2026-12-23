@@ -28,6 +28,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ChangeEvent, ReactNode } from 'react'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
+import { SelectMenu } from './SelectMenu.tsx'
 import { apiKeyFailure } from './apiKey.ts'
 import { ApiKeyInput } from './ApiKeyInput.tsx'
 import { EditorFooter } from './EditorFooter.tsx'
@@ -277,15 +278,14 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
       <div className={styles['fieldPair']}>
         <div className={styles['field']}>
           <span className={styles['fieldLabel']}>{t('customApi')}</span>
-          <select
+          <SelectMenu
             className={`${styles['input']} ${styles['selectInput']}`}
             value={protocol}
             aria-label={t('customApi')}
             disabled={profileDisabled}
-            onChange={(event) => { setProtocol(event.target.value) }}
-          >
-            {protocols.map(choice => <option key={choice} value={choice}>{protocolLabel(t, choice)}</option>)}
-          </select>
+            onChange={setProtocol}
+            options={protocols.map(choice => ({ value: choice, label: protocolLabel(t, choice) }))}
+          />
         </div>
         <div className={styles['field']}>
           <span className={styles['fieldLabel']}>{t('baseUrl')}</span>

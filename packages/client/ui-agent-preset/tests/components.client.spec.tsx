@@ -64,6 +64,8 @@ function renderSeat(
   const developerTools = createSnapshotStore(enabled)
   const actions = {
     load: vi.fn(() => Promise.resolve()), select: vi.fn(select), introduced: vi.fn(),
+    useProjection: <Selected,>(_key: string, selector: (value: undefined) => Selected): Selected => selector(undefined),
+    setPlan: vi.fn(() => Promise.resolve(undefined)),
     dismissRefusal: vi.fn((error: AgentPresetSeatState['error']) => {
       if (store.getSnapshot().error === error && error !== null && typeof error === 'object') {
         store.set({ ...store.getSnapshot(), error: error.reason })
@@ -123,6 +125,8 @@ function renderComposerSeat(
   const yielded = createSnapshotStore<readonly SessionId[]>([])
   const actions = {
     load: vi.fn(() => Promise.resolve()), select: vi.fn(() => Promise.resolve(undefined)), introduced: vi.fn(), dismissRefusal: vi.fn(),
+    useProjection: <Selected,>(_key: string, selector: (value: undefined) => Selected): Selected => selector(undefined),
+    setPlan: vi.fn(() => Promise.resolve(undefined)),
     dismissComposerNotice: vi.fn(() => { dismissed.set(true) }),
   }
   const retainInfo: SessionRetainInfo = { referenceCount: mainView, retainedBy: mainView === 0 ? {} : { mainView } }
@@ -290,6 +294,23 @@ describe('the new-session chip', () => {
 
     expect(actions.select).toHaveBeenCalledWith('mine')
     expect(screen.getByRole('button').getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('offers plan mode under the presets for a Session and turns it on', () => {
+    const actions = renderSeat({}, undefined, { id: 'session-1', retainInfo: { retainedBy: { mainView: 1 } } as SessionRetainInfo })
+    fireEvent.click(screen.getByRole('button'))
+
+    fireEvent.click(screen.getByText('Plan mode'))
+
+    expect(actions.setPlan).toHaveBeenCalledWith(true)
+    expect(actions.select).not.toHaveBeenCalled()
+  })
+
+  it('offers no plan mode before a Session exists', () => {
+    renderSeat()
+    fireEvent.click(screen.getByRole('button'))
+
+    expect(screen.queryByText('Plan mode')).toBeNull()
   })
 
   it('disables the trigger while a switch is in flight', () => {

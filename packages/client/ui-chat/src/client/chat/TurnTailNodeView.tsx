@@ -2,6 +2,7 @@ import { memo, useCallback } from 'react'
 import type { InjectFace, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ChatNodeViewProps, PerformanceUsageInjected, TurnTailOwnerProps } from '../contract/slots.ts'
 import { MessageIconActions } from './MessageIconActions.tsx'
+import { RetryAction } from './RerunActions.tsx'
 import { TurnUsagePanel } from './TurnUsagePanel.tsx'
 import { assistantText } from './turn-assistant.ts'
 import { hasAssistantReplyContent } from '../contract/assistant-content.ts'
@@ -26,7 +27,7 @@ function lastContent(snapshot: ChatSnapshot, turn: number, skipWarning: boolean)
 
 /** Turn-local actions and feature tail over the Location index, independent of Assistant placement. */
 export const TurnTailNodeView = memo(function TurnTailNodeView({
-  node, openFile, forkAt, renderSlot, t, useAccess, useChat, usePerformanceUsage,
+  node, openFile, forkAt, rerun, renderSlot, t, useAccess, useChat, usePerformanceUsage,
 }: TurnTailNodeViewProps) {
   const detailed = usePerformanceUsage(mode => mode) === 'detailed'
   const forkAllowed = useAccess('session/fork')
@@ -40,6 +41,18 @@ export const TurnTailNodeView = memo(function TurnTailNodeView({
       (candidate.kind !== 'text' && candidate.kind !== 'reasoning') || candidate.text.trim() !== '') : undefined
     return block !== undefined && hasAssistantReplyContent([block])
   })
+  const rewindAllowed = useAccess('session/rewind')
+  // The message the user typed to start this Turn; a Turn started by a background job has none to send again.
+  const promptId = useChat((snapshot) => {
+    for (const key of snapshot.locations.getTurn(data.turn)) {
+      const item = snapshot.nodes.get(key) as ChatNode | undefined
+      if (item?.kind === 'user' && (item.data.source as { kind?: unknown } | null)?.kind === 'user') return item.data.messageId
+    }
+    return undefined
+  })
+  const retry = rewindAllowed && rerun !== undefined && promptId !== undefined
+    ? <RetryAction rerun={rerun} promptId={promptId} t={t} />
+    : null
   const branchAction = useCallback(() => { forkAt(data.seq) }, [data.seq, forkAt])
   const turn = node.location.kind === 'turn' || node.location.kind === 'step'
     ? node.location.turn
@@ -48,7 +61,15 @@ export const TurnTailNodeView = memo(function TurnTailNodeView({
   const closing = data.closing
   const owner: TurnTailOwnerProps = { turn, seq: closing?.finalNode.seq ?? data.seq, openFile }
   const tail = renderSlot('conversation.chat.turnTail', owner)
-  if (closing === null) return tail === null ? null : <div className={css.root} data-turn-tail={data.turn}>{tail}</div>
+  if (closing === null) {
+    // A Turn that failed before any reply still offers the retry.
+    return tail === null && retry === null ? null : (
+      <div className={css.root} data-turn-tail={data.turn}>
+        {tail}
+        {retry !== null && <div className={css.actions}>{retry}</div>}
+      </div>
+    )
+  }
   // Interruption-frozen partials carry no messageId, so they address no
   // durable message and contribute no per-message actions.
   const messageId = closing.finalNode.messageId
@@ -71,7 +92,7 @@ export const TurnTailNodeView = memo(function TurnTailNodeView({
         onBranch={forkAllowed ? branchAction : undefined}
         branchUnavailable={data.branchUnavailable || hasLaterChatNode}
         className={css.actions}
-        extraActions={assistantActions}
+        extraActions={<>{retry}{assistantActions}</>}
         usageAction={detailed && data.tokenUsage !== undefined
           ? <TurnUsagePanel usage={data.tokenUsage} t={t} />
           : null}

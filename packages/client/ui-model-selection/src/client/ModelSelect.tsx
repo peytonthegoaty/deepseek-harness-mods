@@ -46,6 +46,7 @@ import type { ModelLabelOwner, ModelMenuControls, ModelMenuPaneRef, ModelSelectI
 import css from './ModelSelect.module.css'
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
 import { orderModelProviders } from './provider-order.ts'
+import { CLAUDE_ROUTE, LOCAL_ROUTE, claudeFamilies, useLoadedLocalModels } from './local-loaded.ts'
 
 /** Which pane the dropdown shows: the root menu, one drilled-in list, or a plugin-owned detail pane. */
 type Pane =
@@ -113,13 +114,23 @@ export function ModelSelect(
   }
 
   const accountProviderName = t('provider.account')
+  const loadedLocal = useLoadedLocalModels()
   const groups = useMemo(() => orderModelProviders(state.groups).map(group => ({
     ...group,
     provider: {
       id: group.id,
       name: group.id === 'deepseek-account' ? accountProviderName : group.name,
     },
-  })), [state.groups, accountProviderName])
+  }))
+    // Local models are offered only while loaded; load them from Settings → Models.
+    .map(group => group.id !== LOCAL_ROUTE || loadedLocal === undefined
+      ? group
+      : { ...group, models: group.models.filter(model => loadedLocal.includes(model.id)) })
+    .filter(group => group.models.length > 0)
+    // Claude models show in one group per family: Fable, Opus, Sonnet, Haiku.
+    .flatMap(group => group.id !== CLAUDE_ROUTE ? [{ ...group, key: group.id }] : claudeFamilies(group.models).map(([family, models]) => ({
+      ...group, key: `${group.id}:${family}`, models, provider: { ...group.provider, name: `${group.provider.name} ${family}` },
+    }))), [state.groups, accountProviderName, loadedLocal])
   const choices = useMemo(() => groups.flatMap(group =>
     group.models.map(model => ({
       group,
@@ -637,7 +648,7 @@ export function ModelSelect(
               >
                 {filteredGroups.map((group) => {
                   return (
-                    <MenuGroup key={group.id} label={group.provider.name}>
+                    <MenuGroup key={group.key} label={group.provider.name}>
                       {group.models.map((model) => {
                         const index = modelIndex++
                         const selected = state.current?.provider === group.id && state.current.model === model.id

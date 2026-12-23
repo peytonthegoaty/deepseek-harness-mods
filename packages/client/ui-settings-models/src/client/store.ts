@@ -292,6 +292,8 @@ export class ModelsSettingsStore {
         && entry.settingsPath.length > 0
         && this.schema.hasPath(namespace.user, entry.settingsPath)
         && !this.schema.hasPath(namespace.base, entry.settingsPath)
+        // The desktop app's local model card owns the "local" route and rewrites it; deleting it would only bring it back.
+        && entry.provider !== 'local' && entry.provider !== 'claude'
       return {
         entry,
         configured,

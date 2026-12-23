@@ -253,6 +253,8 @@ export interface ChatNodeOwnerProps {
   /** Open one model request's inspector record; absent without an inspection target. */
   inspectRequest: ((turn: number, step: number) => void) | undefined
   forkAt: (seq: number) => void
+  /** Run a Turn again from its user message, optionally with new text; resolves to a failure line. Absent while a reply runs. */
+  rerun?: ((messageId: MessageId, text?: string) => Promise<string | null>) | undefined
   /** Session-authorized image loader supplied by the Chat view. */
   loadImage: MessageImageLoader
   /** Turn-process state when this Node belongs to a projected Turn. */
@@ -368,6 +370,8 @@ export interface ChatViewInjected {
     read: () => ChatScrollPosition | null
   }
   forkAt: (seq: number) => void
+  /** Run a Turn again from its user message, optionally with new text; resolves to a failure line. */
+  rerun: (messageId: MessageId, text?: string) => Promise<string | null>
 }
 
 /** Session-owned node sources shared with the view, plus the flow's connection state. */
@@ -380,7 +384,7 @@ export type ChatFlowDataInjected = Pick<ChatViewInjected, 'keyedHooks'> & {
 
 /** Ordered rows and reconciled local echoes rendered inside one Chat viewport. */
 export interface ChatFlowOwnerProps extends Pick<ChatNodeOwnerProps,
-  'cwd' | 'openFile' | 'inspectCall' | 'inspectRequest' | 'forkAt' | 'loadImage'> {
+  'cwd' | 'openFile' | 'inspectCall' | 'inspectRequest' | 'forkAt' | 'rerun' | 'loadImage'> {
   readonly entries: readonly RenderEntry[]
   readonly pendingInputs: readonly (PendingSubmission | InboxState['next-step'][number])[]
   readonly lastInputTurn: number | undefined

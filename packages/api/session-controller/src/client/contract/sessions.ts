@@ -4,6 +4,7 @@
  * the concrete class. Widening this interface is the
  * explicit act of widening what features may do to the sessions domain.
  */
+import type { MessageId } from '@deepseek-ai/dsh-llm/types'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SubagentAddress } from '@deepseek-ai/dsh-subagent/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -162,6 +163,13 @@ export interface ISessions {
     /** `side` records the child as a side conversation; omission creates an ordinary Session. */
     origin?: 'side'
   }): Promise<SessionId>
+  /**
+   * Run one Turn again in a child that takes the source's place; the Host sends the message in the child.
+   * @param opts - source session id, the Turn's durable user message, and optional replacement text.
+   * @returns the catalogued child session id.
+   * @throws the Remote error when the Host refuses.
+   */
+  rewind(opts: { sessionId: SessionId; messageId: MessageId; text?: string }): Promise<SessionId>
   /**
    * Borrow an already-retained Agent-scoped Context without extending its lifetime.
    * @param id - session id.

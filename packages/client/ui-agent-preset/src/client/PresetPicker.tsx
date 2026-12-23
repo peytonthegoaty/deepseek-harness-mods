@@ -33,6 +33,17 @@ export interface PresetPickerClasses {
   readonly chevron: string | undefined
 }
 
+/** Plan mode as a switch in the mode menu: the agent plans and asks for approval before it changes anything. */
+export interface PresetPickerPlan {
+  /** Whether plan mode is on (or turning on) for this Session. */
+  readonly active: boolean
+  /** Turn plan mode on or off; resolves to a failure line, or undefined. */
+  readonly set: (on: boolean) => Promise<string | undefined>
+}
+
+/** Menu id of the plan switch; preset ids never start with a dot. */
+const PLAN_ITEM = '.plan'
+
 /** Props of one preset chip. */
 export interface PresetPickerProps extends PropsLocale<'settings.agentPreset'> {
   /** Chip snapshot: options, the shown preset, pending work, and the last refusal. */
@@ -58,6 +69,8 @@ export interface PresetPickerProps extends PropsLocale<'settings.agentPreset'> {
    * trigger and leaves while the menu is open, since the menu opens over the same place.
    */
   readonly notice?: ComposerPresetNoticeProps | undefined
+  /** Plan mode switch shown under the presets; omit where no Session can take it. */
+  readonly plan?: PresetPickerPlan | undefined
 }
 
 /**
@@ -66,8 +79,9 @@ export interface PresetPickerProps extends PropsLocale<'settings.agentPreset'> {
  * @returns the trigger with its menu once the roster and the shown preset are known, and any pending refusal Toast.
  */
 export function PresetPicker({
-  state, developerTools, select, dismissRefusal, hint, triggerLabel, side, classes, label, notice, t,
+  state, developerTools, select, dismissRefusal, hint, triggerLabel, side, classes, label, notice, plan, t,
 }: PresetPickerProps) {
+  const [planError, setPlanError] = useState<{ seq: number; text: string } | null>(null)
   const [open, setOpen] = useState(false)
   // The seq keys the banner, so picking the same broken preset twice replays
   // it rather than leaving the first one silently in place.
@@ -91,10 +105,18 @@ export function PresetPicker({
   }, [developerTools, options.length])
 
   const closeMenu = useCallback((): void => { setOpen(false) }, [])
+  const clearPlanError = useCallback((): void => { setPlanError(null) }, [])
   const selectPreset = useCallback((id: string): void => {
     setOpen(false)
+    if (id === PLAN_ITEM) {
+      if (plan === undefined) return
+      void plan.set(!plan.active).then((failure) => {
+        if (failure !== undefined) { toastSeq.current += 1; setPlanError({ seq: toastSeq.current, text: failure }) }
+      })
+      return
+    }
     void select(id)
-  }, [select])
+  }, [select, plan])
 
   const ready = state.options.length > 0 && state.current !== ''
   const menuOpen = open && options.length > 0
@@ -104,7 +126,7 @@ export function PresetPicker({
       {ready && <Menu
         open={menuOpen}
         onClose={closeMenu}
-        items={options.map((option) => {
+        items={[...options.map((option) => {
           const text = presetDisplayText(option, t)
           return {
             id: option.id,
@@ -117,7 +139,20 @@ export function PresetPicker({
               </span>
             ),
           }
-        })}
+        }), ...plan === undefined ? [] : [{
+          id: PLAN_ITEM,
+          label: (
+            <span className={`${css.item} ${css.planItem}`}>
+              <span className={css.itemName}>
+                Plan mode
+                <span className={`${css.planState} ${plan.active ? css.planOn : ''}`}>{plan.active ? 'On' : 'Off'}</span>
+              </span>
+              <span className={css.itemDesc}>
+                Explores and writes a plan for your approval before changing anything. Works with any mode.
+              </span>
+            </span>
+          ),
+        }]]}
         selectedId={state.current}
         onSelect={selectPreset}
         align="start"
@@ -137,7 +172,7 @@ export function PresetPicker({
               onClick={() => { setOpen(value => !value) }}
             >
               <IconAgentPresetOutlineRegular className={classes.icon} />
-              <span className={classes.label}>{label}</span>
+              <span className={classes.label}>{label}{plan?.active === true ? ' · Plan' : ''}</span>
               <IconChevronDownOutlineRegular className={classes.chevron} />
             </button>
             {!menuOpen && notice !== undefined && <ComposerPresetNotice {...notice} />}
@@ -146,6 +181,10 @@ export function PresetPicker({
       />}
       {toast !== null && (
         <RefusalToast key={toast.seq} error={toast.error} t={t} dismiss={dismissRefusal} />
+      )}
+      {planError !== null && (
+        <Toast key={planError.seq} text={`Plan mode: ${planError.text}`} icon={<IconWarningOutlineRegular />} holdMs={REFUSAL_HOLD_MS}
+          anchor={document.querySelector<HTMLElement>('[data-composer-card]')} onDone={clearPlanError} />
       )}
     </>
   )

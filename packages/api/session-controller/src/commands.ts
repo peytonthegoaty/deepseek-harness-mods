@@ -47,6 +47,7 @@ import type {
   SessionPromptValue,
   SessionRenameRequest,
   SessionRenameValue,
+  SessionRewindRequest,
   SessionSelectModelRequest,
   SessionSelectModelValue,
   SessionUpdateQueueRequest,
@@ -247,23 +248,7 @@ export class SessionCommandController {
         })
       }
     }
-    let observed: SessionObservation
-    try {
-      observed = await this.ctx.sessionQuery.observeSession(request.sessionId)
-    } catch (error) {
-      if (error instanceof SessionQueryError
-        && error.code === 'SESSION_QUERY_SESSION_NOT_FOUND') {
-        throw new RemoteError('session/not-found', `session "${request.sessionId}" not found`, {
-          sessionId: request.sessionId,
-        })
-      }
-      throw new RemoteError(
-        'gateway/internal',
-        `fork source unavailable for session "${request.sessionId}": ${String(error)}`,
-        {},
-      )
-    }
-    using source = observed
+    using source = await this.observeForkSource(request.sessionId)
     // A side child of a subagent would inherit the delegated approval policy and preset without the delegation.
     if (request.origin === 'side' && source.header.origin === 'subagent') {
       throw new RemoteError('gateway/bad-request', 'a subagent Session cannot be the source of a side conversation', {})
@@ -285,40 +270,110 @@ export class SessionCommandController {
         { sessionId: request.sessionId },
       )
     }
+    const child = await this.createForkChild(source, request.sessionId, boundary, request.origin)
+    return { sessionId: child.id }
+  }
+
+  /**
+   * Run one Turn again: fork a `rewind` child that ends just before the Turn's user message, then send that
+   * message in the child with its attachments and, when given, new text. The source Session is unchanged.
+   * @param request - source Session, the user message, and optional replacement text.
+   * @returns the child Session identity.
+   */
+  async rewind(request: SessionRewindRequest): Promise<SessionForkValue> {
+    if (this.ctx.agents.get(request.sessionId)?.status === 'running') {
+      throw new RemoteError('session/agent-busy', 'stop the current reply first', { reason: 'RUNNING' })
+    }
+    using source = await this.observeForkSource(request.sessionId)
+    // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read, as in fork.
+    const events = source.events
+    const sent = events.findIndex(event => event.type === 'user/message' && event.data.id === request.messageId)
+    const start = events.slice(0, Math.max(sent, 0)).findLastIndex(event => event.type === 'turn/start')
+    const message = events[sent]
+    if (message?.type !== 'user/message' || message.data.source.kind !== 'user' || start === -1) {
+      throw new RemoteError('session/fork-unavailable', 'this message cannot be sent again', { sessionId: request.sessionId })
+    }
+    const queued = events.findIndex(event => event.type === 'agent/inbox/spliced'
+      && event.data.inserted.some(item => item.id === request.messageId))
+    const previousEnd = events.slice(0, start).findLastIndex(event => event.type === 'turn/end')
+    // Cut before the message entered the inbox. One queued while the previous Turn ran cannot be cut there
+    // without losing that Turn, so the cut is the Turn start and the child's inbox is emptied below.
+    const boundary = events[(queued > previousEnd ? queued : start) - 1]?.seq
+    const kept = message.data.content.filter(block => block.type !== 'text')
+    const content = request.text === undefined
+      ? message.data.content
+      : [...request.text.trim() === '' ? [] : [{ type: 'text' as const, text: request.text }], ...kept]
+    if (boundary === undefined || content.length === 0) {
+      throw new RemoteError('gateway/bad-request', 'the message must include text or an attachment', {})
+    }
+    const child = await this.createForkChild(source, request.sessionId, boundary, 'rewind')
+    for (const pending of [...child.inbox.nextTurn]) child.inbox.remove(pending.id)
+    child.followup(createUserMessage({ content, source: message.data.source }))
+    return { sessionId: child.id }
+  }
+
+  /** Observe a fork source, mapping read failures to Remote errors. */
+  private async observeForkSource(sessionId: SessionId): Promise<SessionObservation> {
+    try {
+      return await this.ctx.sessionQuery.observeSession(sessionId)
+    } catch (error) {
+      if (error instanceof SessionQueryError
+        && error.code === 'SESSION_QUERY_SESSION_NOT_FOUND') {
+        throw new RemoteError('session/not-found', `session "${sessionId}" not found`, {
+          sessionId: sessionId,
+        })
+      }
+      throw new RemoteError(
+        'gateway/internal',
+        `fork source unavailable for session "${sessionId}": ${String(error)}`,
+        {},
+      )
+    }
+  }
+
+  /** Create the child of one exact cut and attach it to the source's Workspace. */
+  private async createForkChild(
+    source: SessionObservation,
+    sessionId: SessionId,
+    boundary: SessionSeq,
+    origin: 'side' | 'rewind' | undefined,
+  ): Promise<Agent> {
     let workspace: Workspace | undefined
     try {
       workspace = await this.forkWorkspace(source.header)
     } catch (error) {
       throw new RemoteError(
         'gateway/internal',
-        `failed to resolve fork workspace for session "${request.sessionId}": ${String(error)}`,
+        `failed to resolve fork workspace for session "${sessionId}": ${String(error)}`,
         {},
       )
     }
     const childId = brandString<SessionId>(`session-${randomUUID()}`)
     const composition = await this.agents.composeAgent(this.agents.presetForObservation(source))
+    let agent: Agent
     try {
       const { provider, model } = this.ctx.agentDefaultModel.currentSelection()
       const agents = this.ctx.agents
       const child = await source.data.fork(childId, {
         at: boundary,
         meta: {
-          // A side conversation records its source so the source can list its side conversations.
-          ...(request.origin === 'side' ? { origin: request.origin, parentSession: request.sessionId } : {}),
+          // A side conversation records its source so the source can list its side conversations; a rewind
+          // child records the Session whose place it takes.
+          ...(origin === undefined ? {} : { origin, parentSession: sessionId }),
           ...(composition.agentPreset === undefined
             ? {}
             : { agentPreset: composition.agentPreset }),
         },
       })
-      await agents.createFromData(child, {
+      agent = (await agents.createFromData(child, {
         mode: 'create',
         agentOptions: { provider, model },
         setup: composition.setup,
-      })
+      })).agent
     } catch (error) {
       throw new RemoteError(
         'gateway/internal',
-        `failed to fork session "${request.sessionId}": ${String(error)}`,
+        `failed to fork session "${sessionId}": ${String(error)}`,
         {},
       )
     }
@@ -333,7 +388,7 @@ export class SessionCommandController {
         )
       }
     }
-    return { sessionId: childId }
+    return agent
   }
 
   /**

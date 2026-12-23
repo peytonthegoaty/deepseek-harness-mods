@@ -4,8 +4,9 @@ import type { PendingSubmission } from '@deepseek-ai/dsh-api-session-controller/
 import type { InjectFace, PropsRenderFactories, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { UserTextFacts } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
-  DisclosureRow, IconBranchOutlineRegular, IconWarningOutlineRegular, IconWifiOffOutlineRegular, IconWifiOutlineRegular,
-  InspectButton, JsonBlock, StateDot,
+  DisclosureRow, IconBranchOutlineRegular, IconEditOutlineRegular, IconWarningOutlineRegular, IconWifiOffOutlineRegular,
+  IconWifiOutlineRegular,
+  InspectButton, JsonBlock, StateDot, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   ChatNodeOwnerProps, ChatNodeViewProps, ChatViewSlotProps, UserContentAttachment, UserContentData, UserContentInput,
@@ -15,6 +16,8 @@ import { CommandStatusRow } from './CommandStatusRow.tsx'
 import { CompactionItem, type CompactionRowInjected } from './CompactionItem.tsx'
 import { ContextInjectionRow } from './ContextInjectionRow.tsx'
 import { MessageIconActions } from './MessageIconActions.tsx'
+import { MessageEditor } from './RerunActions.tsx'
+import actionCss from './MessageIconActions.module.css'
 import a11yCss from './accessibility.module.css'
 import css from './MessageItem.module.css'
 
@@ -362,7 +365,7 @@ export function PendingSubmissionBubble({ submission, loadImage, renderFactorySl
  * bubble without asking for it.
  */
 export const UserMessageNodeView = memo(function UserMessageNodeView({
-  node, renderFactorySlot, loadImage, renderSlotChain, renderSlot, t,
+  node, renderFactorySlot, loadImage, renderSlotChain, renderSlot, rerun, useAccess, t,
 }: ChatNodeViewProps<'user' | 'steering'> & {
   /** Bound by the `user` keyed registration, the only entry that declares the seat. */
   renderSlotChain: PropsRenderSlots<'conversation.chat.user.before'>['renderSlotChain']
@@ -374,16 +377,41 @@ export const UserMessageNodeView = memo(function UserMessageNodeView({
   const userActions = node.kind === 'user' && data.messageId !== undefined
     ? renderSlot('conversation.chat.user-actions', { messageId: data.messageId })
     : null
+  const [editing, setEditing] = useState(false)
+  const rewindAllowed = useAccess('session/rewind')
+  const messageId = data.messageId
+  // Only a message the user typed, and one that started its Turn, can be sent again.
+  const canEdit = rewindAllowed && rerun !== undefined && node.kind === 'user' && messageId !== undefined
+    && (data.source as { kind?: unknown } | null)?.kind === 'user'
   const renderActions = useCallback((text: string) => (
     <MessageIconActions
       text={text}
       time={data.time}
       clock="start"
       className={css.actions}
-      extraActions={userActions}
+      extraActions={<>
+        {canEdit && (
+          <Tooltip label={t('message.edit')} side="bottom">
+            <button type="button" className={actionCss.action} aria-label={t('message.edit')} onClick={() => { setEditing(true) }}>
+              <IconEditOutlineRegular />
+            </button>
+          </Tooltip>
+        )}
+        {userActions}
+      </>}
       t={t}
     />
-  ), [data.time, t, userActions])
+  ), [canEdit, data.time, t, userActions])
+  const closeEditor = useCallback(() => { setEditing(false) }, [])
+  if (editing && canEdit) {
+    const parts = contentParts(data.content)
+    return (
+      <div className={css.userRow}>
+        <MessageEditor text={parts.text} hasAttachments={parts.attachments.length > 0} t={t}
+          rerun={rerun} messageId={messageId} onClose={closeEditor} />
+      </div>
+    )
+  }
   return (
     <UserStyleBubble
       node={node}

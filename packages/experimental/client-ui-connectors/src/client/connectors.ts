@@ -12,12 +12,5 @@ export interface Connector {
 }
 
 /** Every official connector, in display order. */
-export const CONNECTORS: readonly Connector[] = [
-  { id: 'feishu', packageName: '@deepseek-ai/dsh-feishu' },
-  { id: 'wecom', packageName: '@deepseek-ai/dsh-wecom' },
-  { id: 'dingtalk', packageName: '@deepseek-ai/dsh-dingtalk' },
-  { id: 'tencent-meeting', packageName: '@deepseek-ai/dsh-tencent-meeting' },
-  { id: 'notion', packageName: '@deepseek-ai/dsh-notion' },
-  { id: 'tencent-docs', packageName: '@deepseek-ai/dsh-tencent-docs' },
-  { id: 'linear', packageName: '@deepseek-ai/dsh-linear' },
-]
+// Official connectors are switched off in this build; custom MCP servers remain on the Connectors tab.
+export const CONNECTORS: readonly Connector[] = []

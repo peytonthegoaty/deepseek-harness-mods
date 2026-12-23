@@ -420,6 +420,10 @@ describe('compact configuration and defaults', () => {
       retainTokens: 200,
     })
 
+    const long = (provider: string) => resolveCompactSpec(resolveTargetPolicy(resolveConfig(), { provider, model: 'm' }), 1_000_000, 128_000)
+    expect(long('claude')).toMatchObject({ thresholdTokens: 160_000, retainTokens: 24_000 })
+    expect(long('other')).toMatchObject({ thresholdTokens: 800_000, retainTokens: 139_520 })
+
     const ratioOverride = resolveTargetPolicy(resolveConfig({
       headroomTokens: 0,
       maxTokens: 8192,

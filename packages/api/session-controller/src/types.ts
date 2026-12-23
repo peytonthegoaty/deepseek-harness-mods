@@ -260,6 +260,15 @@ export interface SessionForkRequest {
   readonly origin?: 'side'
 }
 
+/** Session rewind request: the conversation goes back to just before one user message, which is then sent again. */
+export interface SessionRewindRequest {
+  readonly sessionId: SessionId
+  /** Durable user message that started the Turn to run again. */
+  readonly messageId: MessageId
+  /** Replacement text; omission sends the same text again. Attachments are kept either way. */
+  readonly text?: string
+}
+
 /** Identity of a newly forked Session. */
 export interface SessionForkValue {
   readonly sessionId: SessionId

@@ -22,6 +22,15 @@ const DEFAULT_THRESHOLD_RATIO = 0.8
 /** Default verbatim-tail fraction for every routed model. */
 const DEFAULT_RETAIN_RATIO = 0.16
 
+/**
+ * Claude plans count every token a request reads, so a long chat drains them at each step although the model could
+ * hold a million tokens. Chats are summarized here instead, keeping only a short verbatim tail.
+ * shortcut: fixed for the desktop app's `claude` provider; make it a setting when someone wants longer chats.
+ */
+const CLAUDE_PROVIDER = 'claude'
+const CLAUDE_THRESHOLD_TOKENS = 160_000
+const CLAUDE_RETAIN_TOKENS = 24_000
+
 /** Fields shared by top-level defaults and exact-target overrides. */
 const POLICY_CONFIG_KEYS = [
   'thresholdRatio',
@@ -188,12 +197,14 @@ export function resolveCompactSpec(
       + 'compaction headroomTokens, or configure a larger adapter model contextWindow',
     )
   }
+  const claude = policy.target.provider === CLAUDE_PROVIDER
   const thresholdTokens = Math.floor(Math.min(
     contextWindow * policy.thresholdRatio,
     pressureBudgetTokens,
+    claude ? CLAUDE_THRESHOLD_TOKENS : Infinity,
   ))
   const retainTokens = policy.retainTokens === undefined
-    ? Math.floor(messageBudgetTokens * policy.retainRatio)
+    ? Math.min(Math.floor(messageBudgetTokens * policy.retainRatio), claude ? CLAUDE_RETAIN_TOKENS : Infinity)
     : policy.retainTokens
   if (retainTokens >= thresholdTokens) {
     throw new TargetPressureConfigError(

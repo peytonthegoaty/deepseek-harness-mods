@@ -36,6 +36,7 @@ import type {
   SessionFollowFrame,
   SessionFollowRequest,
   SessionForkRequest,
+  SessionRewindRequest,
   SessionForkValue,
   SessionListRequest,
   SessionListValue,
@@ -270,6 +271,16 @@ export class SessionController extends TypertRemoteService {
   @Remote('fork')
   fork(request: SessionForkRequest): Promise<SessionForkValue> {
     return this.commands.fork(request)
+  }
+
+  /**
+   * Run one Turn again in a child that takes the source's place, optionally with new text.
+   * @param request - source Session, the Turn's user message, and optional replacement text.
+   * @returns the child Session identity.
+   */
+  @Remote('rewind')
+  rewind(request: SessionRewindRequest): Promise<SessionForkValue> {
+    return this.commands.rewind(request)
   }
 
   /**

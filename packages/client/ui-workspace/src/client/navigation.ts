@@ -73,6 +73,14 @@ export interface UiWorkspace {
     options?: Pick<Parameters<ISessions['fork']>[0], 'allowMigration' | 'atSeq'>,
   ): Promise<SessionId>
   /**
+   * Run one Turn again and show the result in the same place: opens the child, keeps the source's pin, and
+   * archives the source. A source that still has background work stays listed, so that work is not stopped.
+   * @param sessionId - source Session.
+   * @param messageId - the Turn's durable user message.
+   * @param text - replacement text; omission sends the same message again.
+   */
+  rewindSession(sessionId: SessionId, messageId: Parameters<ISessions['rewind']>[0]['messageId'], text?: string): Promise<void>
+  /**
    * Resolve the Session for a new conversation in a Workspace: navigation names the first reusable
    * blank member — listed in the Workspace, not archived, and listing no preset or the requested one —
    * and the Host reuses it under the requested preset or its default, creating another Session when it
@@ -352,6 +360,20 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       ...options?.allowMigration === undefined ? {} : { allowMigration: options.allowMigration },
       ...options?.atSeq === undefined ? {} : { atSeq: options.atSeq },
     })
+  }
+
+  async rewindSession(sessionId: SessionId, messageId: Parameters<ISessions['rewind']>[0]['messageId'], text?: string): Promise<void> {
+    const childId = await this.sessions.rewind({ sessionId, messageId, ...text === undefined ? {} : { text } })
+    this.placeFork(childId, sessionId)
+    const pinned = this.workspaces.list.getSnapshot().pinnedSessionIds.includes(sessionId)
+    this.openSession(childId)
+    // The new reply is already running; a failure below only leaves the old chat in the list.
+    try {
+      if (pinned) await this.pinSession(childId)
+      await this.archiveSession(sessionId)
+    } catch (error: unknown) {
+      console.warn('The chat before the retry stays in the list:', error)
+    }
   }
 
   /**

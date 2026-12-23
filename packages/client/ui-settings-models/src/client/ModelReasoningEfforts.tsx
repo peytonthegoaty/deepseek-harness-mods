@@ -3,6 +3,7 @@
 import { useCallback, useState } from 'react'
 import type { ReactNode } from 'react'
 import { IconPlusOutlineRegular, IconTrashOutlineRegular, Switch, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { SelectMenu } from './SelectMenu.tsx'
 import type { DeepSeekModelDraft } from './DeepSeekModelsEditor.tsx'
 import { modelDrafts } from './DeepSeekModelsEditor.tsx'
 import type { ModelsKey } from './locales.ts'
@@ -183,6 +184,13 @@ export function ModelReasoningEfforts(props: ModelReasoningEffortsProps): ReactN
   ]
   const initialEntries = INITIAL_LEVELS.filter(level => levels.includes(level)).map(level => [level, defaultValue(level)] as const)
   const onReasoningChange = useCallback((on: boolean): void => { write(on ? initialEntries : undefined) }, [initialEntries, write])
+  // Every level select shares this handler; its tag is the row's position.
+  const onLevelChange = useCallback((to: string, tag: string): void => {
+    const index = Number(tag)
+    const row = entries?.[index]
+    if (entries === undefined || row === undefined) return
+    changeLevel(entries, index, row[0], row[1], to)
+  }, [entries, changeLevel])
 
   const refused = entries?.some(([level, wire]) => !acceptedValue(level, wire)) === true
   const missingLevel = entries !== undefined && !used.some(level => level !== 'off')
@@ -222,17 +230,15 @@ export function ModelReasoningEfforts(props: ModelReasoningEffortsProps): ReactN
               // so the position is the row's identity. Keying by level would remount
               // the select on every change and drop keyboard focus.
               <div key={index} className={styles['modelReasoningRow']}>
-                <select
+                <SelectMenu
                   className={`${styles['input']} ${styles['selectInput']}`}
                   value={level}
                   aria-label={`${t('modelReasoningLevel')} ${String(index + 1)}`}
                   disabled={disabled}
-                  onChange={(event) => { changeLevel(entries, index, level, wire, event.target.value) }}
-                >
-                  {choicesFor(level).map(choice => (
-                    <option key={choice} value={choice}>{choice}</option>
-                  ))}
-                </select>
+                  tag={String(index)}
+                  onChange={onLevelChange}
+                  options={choicesFor(level).map(choice => ({ value: choice, label: choice }))}
+                />
                 <input
                   className={`${styles['input']} ${styles['modelReasoningValueInput']}`}
                   type="text"

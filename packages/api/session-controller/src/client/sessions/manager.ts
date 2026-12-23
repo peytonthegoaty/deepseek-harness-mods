@@ -10,6 +10,7 @@ import type {
   SessionProjectionHints,
   SessionRenameValue,
   SessionSummary,
+  SessionRewindRequest,
 } from '../../types.ts'
 import { mergeOrderedBaseline } from '../ordered-baseline.ts'
 import { isRemoteFailure } from '@deepseek-ai/dsh-api-gateway/client'
@@ -554,6 +555,23 @@ export class SessionManager {
         sessionId: childId, updatedAt: Date.now(), running: false, blank: true,
         ...(source?.cwd !== undefined ? { cwd: source.cwd } : {}),
         ...(opts.origin === 'side' ? { origin: opts.origin, parentSessionId: opts.sessionId } : {}),
+      } })
+    }
+    return result
+  }
+
+  /**
+   * Run one Turn again in a `rewind` child; on success list the child immediately, as {@link fork} does.
+   * @param opts - source session, the Turn's user message, and optional replacement text.
+   * @returns the child session id.
+   */
+  async rewind(opts: SessionRewindRequest): Promise<RemoteResult<{ sessionId: SessionId }>> {
+    const source = this.summaries.find(s => s.sessionId === opts.sessionId)
+    const result = await this.remote.session.rewind(opts)
+    if (result.ok) {
+      this.recordMutation({ kind: 'placeholder', summary: { agentAvailable: true,
+        sessionId: result.value.sessionId, updatedAt: Date.now(), running: true, blank: false, origin: 'rewind',
+        ...(source?.cwd !== undefined ? { cwd: source.cwd } : {}),
       } })
     }
     return result

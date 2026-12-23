@@ -1,0 +1,59 @@
+.busy svg {
+  animation: spin 800ms linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.error {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--dsw-alias-state-error-primary);
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+}
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  width: min(100%, 640px);
+  padding: 12px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 16px;
+  background: var(--dsw-alias-interactive-bg-hover);
+  animation: editorIn 140ms ease-out;
+}
+
+@keyframes editorIn {
+  from { opacity: 0; transform: translateY(4px); }
+}
+
+.input {
+  field-sizing: content;
+  width: 100%;
+  min-height: 48px;
+  max-height: 40vh;
+  box-sizing: border-box;
+  padding: 2px 4px;
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: var(--dsh-content-font-size, 14px);
+  line-height: 1.6;
+  resize: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .busy svg, .editor { animation: none; }
+}

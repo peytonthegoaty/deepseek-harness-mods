@@ -36,6 +36,8 @@ export interface AgentPresetSeatInjected {
   load: () => Promise<void>
   /** Stage one preset for the next session, or select it for a started one; resolves to a refusal, or undefined. */
   select: (id: string) => Promise<string | undefined>
+  /** Turn plan mode on or off for this Session; resolves to a failure line, or undefined. */
+  setPlan: (on: boolean) => Promise<string | undefined>
   /** Acknowledge the refusal whose Toast finished. */
   dismissRefusal: (error: AgentPresetSeatState['error']) => void
   /** Clear the one-shot introduce cue once the chip has played it. */
@@ -75,10 +77,15 @@ export type AgentPresetSeatProps =
  * @returns The chip and any pending selection refusal, or null outside the main view.
  */
 export function AgentPresetSeat({
-  sessionId, useSessionRetainInfo, load, select, dismissRefusal, introduced, useAgentPresetSeat, useDeveloperTools, useMediaQuery, t,
+  sessionId, useSessionRetainInfo, useProjection, load, select, setPlan, dismissRefusal, introduced, useAgentPresetSeat,
+  useDeveloperTools, useMediaQuery, t,
 }: AgentPresetSeatProps) {
   const developerTools = useDeveloperTools(value => value)
   const state = useAgentPresetSeat(snapshot => snapshot)
+  // The plan projection is keyed by the plan-mode package; read untyped so this package needs no dependency on it.
+  type PlanSelect = (plan: { active: boolean; pending: boolean } | undefined) => boolean
+  const planActive = (useProjection as unknown as (key: string, select: PlanSelect) => boolean)(
+    'plan', plan => plan !== undefined && (plan.pending ? !plan.active : plan.active))
   const main = useSessionRetainInfo(info => sessionId === undefined
     || (info?.retainedBy.mainView ?? 0) > 0)
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
@@ -149,6 +156,7 @@ export function AgentPresetSeat({
         label: css.seatLabel,
         chevron: css.chevron,
       }}
+      plan={sessionId === undefined ? undefined : { active: planActive, set: setPlan }}
       label={shownLabel}
       t={t}
     />

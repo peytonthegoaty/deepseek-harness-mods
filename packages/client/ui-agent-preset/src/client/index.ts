@@ -31,6 +31,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 // Type-only: pulls the ctx.remote merge and the forwarded-event key face
 // (the settings invalidation rides the allowlist) into this program.
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
+import type {} from '@deepseek-ai/dsh-api-session-controller/remote'
 // Type-only: pulls the settings shell's SlotMap merge (the 'settings.section' entry).
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -213,6 +214,15 @@ export function apply(ctx: ClientContext): void {
             })
           }
           return outcome.kind === 'refused' ? outcome.reason : undefined
+        },
+        setPlan: async (on: boolean) => {
+          if (sessionId === undefined) return 'open a session first'
+          // Looked up on use, so the mode chips never wait on the commands service.
+          const commands = ctx.get('remote.commands')
+          if (commands === undefined) return 'commands are not available'
+          const result = await commands.execute(sessionId, on ? '/plan' : '/plan off', [])
+          if (!result.ok) return `${result.error.message} (${result.error.code})`
+          return result.value === undefined ? 'plan mode is not available in this profile' : undefined
         },
         dismissRefusal: (error) => { seat.dismissRefusal(error) },
         introduced: () => { seat.introduced() },

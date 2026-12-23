@@ -55,13 +55,18 @@ export type AgentPresetComposerSeatProps =
  * has no started turn, a Session whose preset is fixed, or a view other than the main one.
  */
 export function AgentPresetComposerSeat({
-  sessionId, useSessions, useSessionRetainInfo, load, select, dismissRefusal, dismissComposerNotice, yieldComposerNotice,
+  sessionId, useSessions, useSessionRetainInfo, useProjection, load, select, setPlan, dismissRefusal, dismissComposerNotice,
+  yieldComposerNotice,
   useAgentPresetSeat, useDeveloperTools, useComposerNoticeDismissed, useComposerNoticeYielded, t,
 }: AgentPresetComposerSeatProps) {
   const developerTools = useDeveloperTools(value => value)
   const noticeDismissed = useComposerNoticeDismissed(value => value)
   const noticeYielded = useComposerNoticeYielded(sessions => sessions.includes(sessionId))
   const state = useAgentPresetSeat(snapshot => snapshot)
+  // The plan projection is keyed by the plan-mode package; read untyped so this package needs no dependency on it.
+  type PlanSelect = (plan: { active: boolean; pending: boolean } | undefined) => boolean
+  const planActive = (useProjection as unknown as (key: string, select: PlanSelect) => boolean)(
+    'plan', plan => plan !== undefined && (plan.pending ? !plan.active : plan.active))
   // The chip controller follows the main view's Session, as the new-session chip does.
   const main = useSessionRetainInfo(info => (info?.retainedBy.mainView ?? 0) > 0)
   const offered = useSessions((sessions) => {
@@ -100,6 +105,7 @@ export function AgentPresetComposerSeat({
       side="top"
       classes={{ trigger: css.seat, icon: css.seatIcon, label: css.seatLabel, chevron: css.chevron }}
       label={name}
+      plan={{ active: planActive, set: setPlan }}
       notice={noticeDismissed || !namesOfferedPresets || noticeYielded
         ? undefined
         : {

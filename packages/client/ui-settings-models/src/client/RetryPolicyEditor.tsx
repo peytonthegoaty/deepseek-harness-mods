@@ -11,6 +11,7 @@
 import { useCallback, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Checkbox } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { SelectMenu } from './SelectMenu.tsx'
 import type { SettingsSchemaOperations } from './schema-operations.ts'
 import type { ModelsKey } from './locales.ts'
 import styles from './ModelsSection.module.css'
@@ -421,33 +422,36 @@ export function RetryPolicyEditor(props: RetryPolicyEditorProps): ReactNode {
     }
     return null
   })
+  const emit = props.onChange
+  const pickMode = useCallback((picked: string): void => {
+    const next = defaults.branch(picked)
+    setTexts({})
+    if (next === undefined) {
+      emit(undefined)
+      return
+    }
+    // A switched policy keeps only the fields its new mode declares.
+    const declared = new Set(fieldsOf(next).map(([key]) => key))
+    const kept = Object.fromEntries(Object.entries(current).filter(([key]) => declared.has(key)))
+    emit({ ...kept, mode: picked })
+  }, [defaults, current, emit])
   const labelId = `${props.failureId}-label`
   const hint = mode === undefined ? undefined : MODE_HINTS.get(mode)
   return (
     <div className={styles['field']} role="group" aria-labelledby={labelId}>
       <span id={labelId} className={styles['fieldLabel']}>{t('retryPolicy')}</span>
-      <select
+      <SelectMenu
         className={`${styles['input']} ${styles['selectInput']}`}
         value={mode ?? ''}
         aria-labelledby={labelId}
         aria-describedby={failure !== undefined && failure.path === undefined ? props.failureId : undefined}
         disabled={disabled}
-        onChange={(event) => {
-          const next = defaults.branch(event.target.value)
-          setTexts({})
-          if (next === undefined) {
-            props.onChange(undefined)
-            return
-          }
-          // A switched policy keeps only the fields its new mode declares.
-          const declared = new Set(fieldsOf(next).map(([key]) => key))
-          const kept = Object.fromEntries(Object.entries(current).filter(([key]) => declared.has(key)))
-          props.onChange({ ...kept, mode: event.target.value })
-        }}
-      >
-        <option value="">{t('retryModeDefault').replace('{mode}', () => label(defaults.mode))}</option>
-        {defaults.modes.map(value => <option key={value} value={value}>{label(value)}</option>)}
-      </select>
+        options={[
+          { value: '', label: t('retryModeDefault').replace('{mode}', () => label(defaults.mode)) },
+          ...defaults.modes.map(value => ({ value, label: label(value) })),
+        ]}
+        onChange={pickMode}
+      />
       {hint === undefined ? null : <span className={styles['advancedHint']}>{t(hint)}</span>}
       {branch === undefined ? null : <div className={styles['retryBody']}>{fields(branch, branch, [])}</div>}
       {failure === undefined

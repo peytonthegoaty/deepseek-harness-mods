@@ -19,3 +19,25 @@
   color: var(--dsw-alias-label-caption);
   white-space: normal;
 }
+
+/* The plan switch sits under the presets, set apart by a rule. */
+.planItem {
+  padding-top: 6px;
+  border-top: 1px solid var(--dsw-alias-border-subtle, var(--dsw-alias-interactive-bg-hover));
+}
+
+.planState {
+  margin-left: 8px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-caption);
+  background: var(--dsw-alias-interactive-bg-hover);
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.planOn {
+  color: var(--dsw-alias-state-success-primary, var(--dsw-alias-label-primary));
+  background: var(--dsw-alias-state-success-bg, var(--dsw-alias-interactive-bg-hover));
+}

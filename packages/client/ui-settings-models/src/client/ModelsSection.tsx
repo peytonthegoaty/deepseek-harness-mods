@@ -29,6 +29,9 @@ import { Button, IconPlusOutlineRegular, Modal, SegmentedControl } from '@deepse
 import type { InjectFace, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { LlmNativeAuth, SettingsNamespaceView } from '@deepseek-ai/dsh-api-remotes/client'
 // Type-only: pulls this package's SlotMap merge (the two Models child slots).
+import { SelectMenu } from './SelectMenu.tsx'
+import { LOCAL_ROUTE, LocalLoadedStatus, LocalModelsCard } from './LocalModelsCard.tsx'
+import { ClaudeCodeCard } from './ClaudeCodeCard.tsx'
 import type {} from './slot-contract.ts'
 import { CustomProviderCard } from './CustomProviderCard.tsx'
 import { deriveKeyRef, PI_AI_ADAPTER_NS, PI_AI_PROFILE_PATH, protocolChoices, providerUsable, reasoningLevelChoices } from './store.ts'
@@ -445,6 +448,13 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
   const addRow = draft === undefined
     ? undefined
     : state.rows.find(row => row.entry.provider === draft.target.provider)
+  const reload = useCallback((): void => { void controller.load() }, [controller])
+  const pickProvider = useCallback((value: string): void => {
+    const picked = addable.find(candidate => candidate.row.entry.provider === value)
+    /* v8 ignore next -- the select only lists addable rows */
+    if (picked === undefined) return
+    setEditing(targetOf(picked.row))
+  }, [addable])
 
   if (state.status === 'idle') void controller.load()
   if (state.status === 'error') {
@@ -475,6 +485,8 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
         <p className={styles['intro']}>{t('intro')}</p>
       </div>
       {!state.writable && state.status === 'ready' ? <p className={styles['notice']}>{t('readOnly')}</p> : null}
+      <LocalModelsCard operations={operations} readOnly={!state.writable} reload={reload} />
+      <ClaudeCodeCard operations={operations} readOnly={!state.writable} reload={reload} />
       {savedIdentity === undefined
         ? null
         : (
@@ -540,6 +552,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                   {row.entry.declared === true
                     ? <span className={styles['rowTag']}>{t('customTag')}</span>
                     : null}
+                  {row.entry.provider === LOCAL_ROUTE ? <LocalLoadedStatus /> : null}
                   {/* The store keeps the account row only while the account lists models. */}
                   {row.entry.provider === 'deepseek-account'
                     ? (
@@ -689,22 +702,14 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                   >
                     <div className={styles['field']}>
                       <span className={styles['fieldLabel']}>{t('provider')}</span>
-                      <select
+                      <SelectMenu
                         className={`${styles['input']} ${styles['selectInput']}`}
                         value={draft.target.provider}
                         aria-label={t('provider')}
                         disabled={catalogBusy}
-                        onChange={(event) => {
-                          const picked = addable.find(candidate => candidate.row.entry.provider === event.target.value)
-                          /* v8 ignore next -- the select only lists addable rows */
-                          if (picked === undefined) return
-                          setEditing(targetOf(picked.row))
-                        }}
-                      >
-                        {addable.map(({ row }) => (
-                          <option key={row.entry.provider} value={row.entry.provider}>{row.entry.displayName}</option>
-                        ))}
-                      </select>
+                        options={addable.map(({ row }) => ({ value: row.entry.provider, label: row.entry.displayName }))}
+                        onChange={pickProvider}
+                      />
                     </div>
                     {addRow === undefined
                       ? null

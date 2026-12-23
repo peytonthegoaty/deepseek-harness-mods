@@ -114,6 +114,27 @@ if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
   // The composer cites dropped, picked, and pasted files and folders that
   // have a real path as `@path` references instead of uploading them; a
   // File without one (pasted bytes) answers '' and uploads as before.
+  contextBridge.exposeInMainWorld('__DSH_LOCAL_MODELS__', {
+    state: () => ipcRenderer.invoke(DESKTOP_IPC.localModelsState),
+    addFile: () => ipcRenderer.invoke(DESKTOP_IPC.localModelsAddFile),
+    addFolder: () => ipcRenderer.invoke(DESKTOP_IPC.localModelsAddFolder),
+    forget: (path: string) => ipcRenderer.invoke(DESKTOP_IPC.localModelsForget, path),
+    install: () => ipcRenderer.invoke(DESKTOP_IPC.localModelsInstall),
+    load: (id: string) => ipcRenderer.invoke(DESKTOP_IPC.localModelsLoad, id),
+    unload: () => ipcRenderer.invoke(DESKTOP_IPC.localModelsUnload),
+    configure: (path: string, settings: unknown) => ipcRenderer.invoke(DESKTOP_IPC.localModelsConfigure, path, settings),
+  })
+  contextBridge.exposeInMainWorld('__DSH_CLAUDE__', {
+    state: () => ipcRenderer.invoke(DESKTOP_IPC.claudeState),
+    login: (replaces?: string) => ipcRenderer.invoke(DESKTOP_IPC.claudeLogin, replaces),
+    remove: (id: string) => ipcRenderer.invoke(DESKTOP_IPC.claudeRemove, id),
+    activate: (id: string) => ipcRenderer.invoke(DESKTOP_IPC.claudeActivate, id),
+    dismiss: () => ipcRenderer.invoke(DESKTOP_IPC.claudeDismiss),
+    code: (code: string) => ipcRenderer.invoke(DESKTOP_IPC.claudeCode, code),
+    cancel: () => ipcRenderer.invoke(DESKTOP_IPC.claudeCancel),
+    autoSwitch: (on: boolean) => ipcRenderer.invoke(DESKTOP_IPC.claudeAutoSwitch, on),
+    open: () => ipcRenderer.invoke(DESKTOP_IPC.claudeOpen),
+  })
   contextBridge.exposeInMainWorld('__DSH_HOST_PATHS__', {
     pathFor: (file: File) => webUtils.getPathForFile(file),
   })

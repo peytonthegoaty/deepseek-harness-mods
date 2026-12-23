@@ -95,7 +95,7 @@ export function ConnectorsTab(props: ConnectorsTabProps): ReactNode {
   return (
     <section className={css.section} data-connectors>
       <div className={css.headingRow}>
-        <h3 className={css.heading}>{t('official')}</h3>
+        {CONNECTORS.length === 0 ? <span /> : <h3 className={css.heading}>{t('official')}</h3>}
         <div className={css.actions}>{props.renderSlot('connectors.actions', { setView: setCustomView })}</div>
       </div>
       {state.status === 'error'
@@ -109,13 +109,15 @@ export function ConnectorsTab(props: ConnectorsTabProps): ReactNode {
       {failed === undefined
         ? null
         : <p className={css.notice} role="alert">{t('switchFailed', { name: t(`${failed.id}.title`) })}</p>}
-      <ul className={css.list} aria-busy={state.status === 'loading'}>
-        {CONNECTORS.map(connector => (
-          <ConnectorRow key={connector.id} connector={connector} status={state.connectors[connector.packageName]}
-            busy={state.busy.includes(connector.packageName)} version={version} t={t} install={install}
-            openPackage={openPackage} openPage={openPage} setEnabled={setEnabled} />
-        ))}
-      </ul>
+      {CONNECTORS.length === 0 ? null : (
+        <ul className={css.list} aria-busy={state.status === 'loading'}>
+          {CONNECTORS.map(connector => (
+            <ConnectorRow key={connector.id} connector={connector} status={state.connectors[connector.packageName]}
+              busy={state.busy.includes(connector.packageName)} version={version} t={t} install={install}
+              openPackage={openPackage} openPage={openPage} setEnabled={setEnabled} />
+          ))}
+        </ul>
+      )}
       {custom}
     </section>
   )

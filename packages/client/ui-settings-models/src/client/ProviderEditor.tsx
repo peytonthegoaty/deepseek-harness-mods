@@ -34,6 +34,7 @@ import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import {
   DeepSeekModelsEditor, modelDrafts, validateDeepSeekModels,
 } from './DeepSeekModelsEditor.tsx'
+import { SelectMenu } from './SelectMenu.tsx'
 import type { DeepSeekModelsValidationFailure } from './DeepSeekModelsEditor.tsx'
 import { apiKeyFailure } from './apiKey.ts'
 import { EditorFooter } from './EditorFooter.tsx'
@@ -411,6 +412,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
   }
 
   const onCancel = useCallback((): void => { onClose(false) }, [onClose])
+  const setApi = useCallback((value: string): void => { setField('api', value) }, [setField])
 
   const endpointEnv = props.baseURLEnv ?? []
   // A named reference is the only credential the adapter reads for this
@@ -647,22 +649,20 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
                   ? (
                     <div className={styles['field']}>
                       <span className={styles['fieldLabel']}>{t('customApi')}</span>
-                      <select
+                      <SelectMenu
                         className={`${styles['input']} ${styles['selectInput']}`}
                         value={probeApi ?? ''}
                         aria-label={t('customApi')}
                         disabled={disabled}
-                        onChange={(event) => { setField('api', event.target.value) }}
-                      >
-                        {/* A profile naming no protocol — hand-written into
-                            cordis.patch.yml with no model to need one — selects
-                            nothing rather than reading as if it had picked the
-                            first choice. The option is named because a screen
-                            reader announces it either way, and an empty one is
-                            announced as a choice with no identity. */}
-                        {probeApi === undefined ? <option value="">{t('customApiUnset')}</option> : null}
-                        {protocols.map(choice => <option key={choice} value={choice}>{protocolLabel(t, choice)}</option>)}
-                      </select>
+                        onChange={setApi}
+                        // A profile naming no protocol (hand-written into cordis.patch.yml) selects
+                        // nothing rather than reading as if it had picked the first choice; the empty
+                        // option is named because a screen reader announces it either way.
+                        options={[
+                          ...probeApi === undefined ? [{ value: '', label: t('customApiUnset') }] : [],
+                          ...protocols.map(choice => ({ value: choice, label: protocolLabel(t, choice) })),
+                        ]}
+                      />
                     </div>
                   )
                   : null}

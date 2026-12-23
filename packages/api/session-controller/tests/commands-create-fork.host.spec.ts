@@ -309,3 +309,62 @@ describe('Session fork failures', () => {
     await ctx.fiber.dispose()
   })
 })
+
+describe('Session rewind', () => {
+  /** Two Turns; the second message was queued either after the first Turn or while it ran. */
+  async function rewindFixture(queuedDuringTurn: boolean) {
+    const ctx = await baseContext()
+    ctx.provide('workspaceRegistry', { list: () => [] } as never)
+    const source = await createServiceBackedSession(ctx, brandString<SessionId>('rewind-source'), { cwd: '/workspace' })
+    const first = createUserMessage({ content: [{ type: 'text', text: 'first' }], source: { kind: 'user' } })
+    const second = createUserMessage({ content: [{ type: 'text', text: 'second' }], source: { kind: 'user' } })
+    const queue = (message: typeof first): void => {
+      source.append('agent/inbox/spliced', { target: 'next-turn', start: 0, inserted: [message] })
+    }
+    queue(first)
+    source.append('turn/start', { turn: 1 })
+    source.append('user/message', first, { surfaceOp: 'append' })
+    if (queuedDuringTurn) queue(second)
+    source.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+    if (!queuedDuringTurn) queue(second)
+    source.append('turn/start', { turn: 2 })
+    source.append('user/message', second, { surfaceOp: 'append' })
+    source.append('turn/end', { turn: 2, reason: { kind: 'completed' } })
+    const followup = vi.fn()
+    const remove = vi.fn()
+    const create = vi.spyOn(ctx.agents, 'createFromData').mockImplementation(async (data: SessionData) => {
+      await data.close()
+      const agent = { id: data.header.id, inbox: { nextTurn: queuedDuringTurn ? [second] : [], remove }, followup }
+      return { agent: agent as unknown as Agent, dispose: () => Promise.resolve() }
+    })
+    return { ctx, source, first, second, followup, remove, create, controller: new SessionCommandController(ctx, controllerAgents(ctx), '/default') }
+  }
+
+  it('keeps the earlier Turns and sends the same message again', async () => {
+    const f = await rewindFixture(false)
+    await f.controller.rewind({ sessionId: f.source.id, messageId: f.second.id })
+    const data = f.create.mock.calls[0]?.[0]
+    expect(data?.header).toMatchObject({ origin: 'rewind', parentSession: f.source.id })
+    expect(data?.inheritedEventCount).toBe(4)
+    expect(f.followup).toHaveBeenCalledOnce()
+    expect(f.followup.mock.calls[0]?.[0]).toMatchObject({ content: [{ type: 'text', text: 'second' }] })
+    await f.ctx.fiber.dispose()
+  })
+
+  it('sends edited text and drops the original when it was queued during the earlier Turn', async () => {
+    const f = await rewindFixture(true)
+    await f.controller.rewind({ sessionId: f.source.id, messageId: f.second.id, text: 'changed' })
+    expect(f.create.mock.calls[0]?.[0].inheritedEventCount).toBe(5)
+    expect(f.remove).toHaveBeenCalledWith(f.second.id)
+    expect(f.followup.mock.calls[0]?.[0]).toMatchObject({ content: [{ type: 'text', text: 'changed' }] })
+    await f.ctx.fiber.dispose()
+  })
+
+  it('refuses empty text and unknown messages without creating a child', async () => {
+    const f = await rewindFixture(false)
+    await expectFailure(f.controller.rewind({ sessionId: f.source.id, messageId: f.second.id, text: ' ' }), 'gateway/bad-request')
+    await expectFailure(f.controller.rewind({ sessionId: f.source.id, messageId: 'nope' as typeof f.second.id }), 'session/fork-unavailable')
+    expect(f.create).not.toHaveBeenCalled()
+    await f.ctx.fiber.dispose()
+  })
+})

@@ -131,7 +131,9 @@ function localized(value: LocalizedText): string {
  * @param check - Reject drift without changing the generated file.
  */
 export function syncOfficialBundleCatalog(root: string, check: boolean): void {
-  const source = renderOfficialBundleCatalog(generateOfficialBundleCatalog(root), generateOfficialBundleCatalog(root, CONNECTOR_BUNDLES))
+  // This build ships no official connectors, so an empty connector list is allowed.
+  const connectors = CONNECTOR_BUNDLES.length === 0 ? [] : generateOfficialBundleCatalog(root, CONNECTOR_BUNDLES)
+  const source = renderOfficialBundleCatalog(generateOfficialBundleCatalog(root), connectors)
   const path = resolve(root, OUTPUT)
   let current: string | undefined
   try { current = readFileSync(path, 'utf8') }

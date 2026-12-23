@@ -5,6 +5,7 @@ import { SessionSeq, type SessionId, type SessionOrigin } from '@deepseek-ai/dsh
 import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import { SESSION_SEARCH_RESULT_LIMIT } from '../../types.ts'
+import type { MessageId } from '@deepseek-ai/dsh-llm/types'
 import type { SessionProjectionSummaryValues } from '@deepseek-ai/dsh-session-projection/types'
 import {
   createSnapshotStore, notifySubscribers, type ObservableSnapshot, type SnapshotStore,
@@ -515,6 +516,13 @@ export class ClientSessions implements ISessions {
       if (!renamed.ok) throw new Error(`fork child rename failed: ${renamed.error.code}: ${renamed.error.message}`)
     }
     return childId
+  }
+
+  async rewind(opts: { sessionId: SessionId; messageId: MessageId; text?: string }): Promise<SessionId> {
+    const result = await this.manager.rewind(opts)
+    if (!result.ok) throw result.error
+    this.projectList()
+    return result.value.sessionId
   }
 
   /**
