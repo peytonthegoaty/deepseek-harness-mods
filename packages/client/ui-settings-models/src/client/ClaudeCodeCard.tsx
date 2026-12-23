@@ -35,6 +35,15 @@ interface ClaudeState {
   notice: string
   gateway: string
   gatewayError: string
+  api?: ApiState | undefined
+}
+interface ApiState {
+  on: boolean
+  starting: boolean
+  url: string
+  key: string
+  accounts: string[]
+  error: string
 }
 interface ClaudeBridge {
   state(): Promise<ClaudeState>
@@ -46,6 +55,70 @@ interface ClaudeBridge {
   cancel(): Promise<ClaudeState>
   autoSwitch(on: boolean): Promise<ClaudeState>
   open(): Promise<ClaudeState>
+  apiStart(): Promise<ClaudeState>
+  apiStop(): Promise<ClaudeState>
+  apiAccounts(ids: string[]): Promise<ClaudeState>
+  apiKey(): Promise<ClaudeState>
+}
+
+/** Public API: a Cloudflare link and key that serve Claude from the accounts picked here. */
+function PublicApi({ api, accounts, act }: {
+  api: ApiState
+  accounts: readonly Account[]
+  act: (run: () => Promise<ClaudeState>) => void
+}): ReactNode {
+  const [shown, setShown] = useState(false)
+  const [copied, setCopied] = useState('')
+  if (bridge === undefined) return null
+  const copy = (what: string, text: string): void => {
+    void navigator.clipboard.writeText(text).then(() => { setCopied(what); setTimeout(() => { setCopied('') }, 1500) })
+  }
+  const toggle = (id: string, on: boolean): void => {
+    act(() => bridge.apiAccounts(on ? [...api.accounts, id] : api.accounts.filter(a => a !== id)))
+  }
+  return (
+    <div className={css['api']}>
+      <div className={css['toggleRow']}>
+        <span>
+          Public API
+          <small>
+            An OpenAI-style link anyone with the key can use from anywhere, through Cloudflare. Chats run only on the accounts
+            ticked below.
+          </small>
+        </span>
+        {api.starting
+          ? <span className={css['spin']} aria-label="Starting" />
+          : api.on
+            ? <button type="button" className={styles['secondaryButton']} onClick={() => { act(bridge.apiStop) }}>Stop API</button>
+            : <button type="button" className={styles['primaryButton']} disabled={api.accounts.length === 0} title={api.accounts.length === 0 ? 'Tick at least one account first' : undefined}
+              onClick={() => { act(bridge.apiStart) }}>Start API</button>}
+      </div>
+      {api.on ? (
+        <div className={css['apiRow']}>
+          <span className={css['apiLabel']}>Link</span>
+          <code className={css['apiValue']}>{api.url}</code>
+          <button type="button" className={styles['secondaryButton']} onClick={() => { copy('url', api.url) }}>{copied === 'url' ? 'Copied' : 'Copy'}</button>
+        </div>
+      ) : null}
+      <div className={css['apiRow']}>
+        <span className={css['apiLabel']}>API key</span>
+        <code className={css['apiValue']}>{shown ? api.key : '•'.repeat(24)}</code>
+        <button type="button" className={styles['secondaryButton']} onClick={() => { setShown(v => !v) }}>{shown ? 'Hide' : 'Show'}</button>
+        <button type="button" className={styles['secondaryButton']} onClick={() => { copy('key', api.key) }}>{copied === 'key' ? 'Copied' : 'Copy'}</button>
+        <button type="button" className={styles['secondaryButton']} title="The old key stops working at once" onClick={() => { act(bridge.apiKey) }}>New key</button>
+      </div>
+      <fieldset className={css['apiAccounts']}>
+        <legend>Accounts the API can use</legend>
+        {accounts.length === 0 ? <small>No accounts yet.</small> : accounts.map(a => (
+          <label key={a.id}>
+            <input type="checkbox" checked={api.accounts.includes(a.id)} onChange={(e) => { toggle(a.id, e.target.checked) }} />
+            {a.email || 'Claude account'}
+          </label>
+        ))}
+      </fieldset>
+      {api.error === '' ? null : <p role="alert" className={`${styles['error']} ${css['error']}`}>{api.error}</p>}
+    </div>
+  )
 }
 
 const bridge = (globalThis as { __DSH_CLAUDE__?: ClaudeBridge }).__DSH_CLAUDE__
@@ -178,6 +251,8 @@ export function ClaudeCodeCard({ operations, reload, readOnly }: {
             </span>
             <Switch checked={state.autoSwitch} label="Switch accounts automatically" onChange={setAutoSwitch} />
           </div>
+
+          {state.api === undefined ? null : <PublicApi api={state.api} accounts={state.accounts} act={act} />}
 
           {state.signingIn ? (
             <div className={css['signIn']}>

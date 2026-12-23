@@ -134,6 +134,10 @@ if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
     cancel: () => ipcRenderer.invoke(DESKTOP_IPC.claudeCancel),
     autoSwitch: (on: boolean) => ipcRenderer.invoke(DESKTOP_IPC.claudeAutoSwitch, on),
     open: () => ipcRenderer.invoke(DESKTOP_IPC.claudeOpen),
+    apiStart: () => ipcRenderer.invoke(DESKTOP_IPC.claudeApiStart),
+    apiStop: () => ipcRenderer.invoke(DESKTOP_IPC.claudeApiStop),
+    apiAccounts: (ids: string[]) => ipcRenderer.invoke(DESKTOP_IPC.claudeApiAccounts, ids),
+    apiKey: () => ipcRenderer.invoke(DESKTOP_IPC.claudeApiKey),
   })
   contextBridge.exposeInMainWorld('__DSH_HOST_PATHS__', {
     pathFor: (file: File) => webUtils.getPathForFile(file),

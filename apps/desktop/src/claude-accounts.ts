@@ -35,10 +35,10 @@ interface Settings { active?: string; autoSwitch?: boolean }
 interface Credentials { accessToken?: string; expiresAt?: number; refreshTokenExpiresAt?: number; subscriptionType?: string }
 interface UsageCache { usage?: Record<string, UsageWindow | null>; next?: number; loggedOut?: boolean; at?: number; limitedUntil?: number }
 
-const readJson = <T>(file: string, fallback: T): T => {
+export const readJson = <T>(file: string, fallback: T): T => {
   try { return JSON.parse(readFileSync(file, 'utf8')) as T } catch { return fallback }
 }
-const writeJson = (file: string, value: unknown): void => {
+export const writeJson = (file: string, value: unknown): void => {
   mkdirSync(ACCOUNTS_ROOT, { recursive: true })
   writeFileSync(file, JSON.stringify(value, null, 2))
 }
@@ -108,12 +108,15 @@ export function markLimited(id: string): void {
   writeJson(join(accountDir(id), 'dsh-usage.json'), { ...cache, limitedUntil: Math.max(Date.now() + 3_600_000, ...resets) })
 }
 
+/** Signed in, with usage left. */
+export const usable = (id: string): boolean =>
+  ids().includes(id) && !isLimited(id) && !usageOf(id).loggedOut && credentials(accountDir(id)).accessToken !== undefined
+
 /** The next account after this one that is signed in and has usage left, if any. */
 export function nextUsable(after: string): string | undefined {
   const all = ids()
   const start = all.indexOf(after)
-  return [...all.slice(start + 1), ...all.slice(0, Math.max(0, start))].find(id =>
-    !isLimited(id) && !usageOf(id).loggedOut && credentials(accountDir(id)).accessToken !== undefined)
+  return [...all.slice(start + 1), ...all.slice(0, Math.max(0, start))].find(usable)
 }
 
 /** Mark an account logged out after Claude Code itself refused its login. */
@@ -323,13 +326,20 @@ export function orderModels(models: readonly ClaudeModel[]): ClaudeModel[] {
 
 let listing: Promise<void> | undefined
 
-/** Ask Anthropic which models the active account can use, at most every six hours. */
-function refreshModels(): void {
+/**
+ * Ask Anthropic which models there are, at most hourly. Any account with a live login can ask: a login's access
+ * token lapses while Claude Code is idle and is renewed when it runs, so the gateway also calls this after each reply.
+ */
+export function refreshModels(): void {
   const cache = readJson<{ at?: number }>(MODELS, {})
-  const id = activeAccount()
-  if (listing !== undefined || id === undefined || Date.now() - (cache.at ?? 0) < 6 * 3_600_000) return
+  if (listing !== undefined || Date.now() - (cache.at ?? 0) < 3_600_000) return
+  const live = (id: string): boolean => {
+    const c = credentials(accountDir(id))
+    return c.accessToken !== undefined && (c.expiresAt ?? 0) > Date.now()
+  }
+  const id = [activeAccount(), ...ids()].find(a => a !== undefined && live(a))
+  if (id === undefined) return
   const creds = credentials(accountDir(id))
-  if (creds.accessToken === undefined || (creds.expiresAt ?? 0) <= Date.now()) return
   listing = (async () => {
     const res = await fetch('https://api.anthropic.com/v1/models?limit=1000', {
       headers: { authorization: `Bearer ${creds.accessToken ?? ''}`, 'anthropic-beta': 'oauth-2025-04-20', 'anthropic-version': '2023-06-01' },

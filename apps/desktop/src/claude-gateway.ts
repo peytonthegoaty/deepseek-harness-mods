@@ -14,7 +14,7 @@ import { mkdirSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
-import { ACCOUNTS_ROOT, accountDir, accountEnv, activeAccount, autoSwitchOn, claudeExe, isLimited, listClaudeModels, markLimited, markLoggedOut, nextUsable, profileEmail, setActive, setNotice } from './claude-accounts.ts'
+import { ACCOUNTS_ROOT, accountDir, accountEnv, activeAccount, autoSwitchOn, claudeExe, isLimited, listClaudeModels, markLimited, markLoggedOut, nextUsable, profileEmail, refreshModels, setActive, setNotice, usable } from './claude-accounts.ts'
 
 export const CLAUDE_GATEWAY_PORT = 18081
 // Claude's prompt cache lasts an hour: stopping a process sooner makes the next message pay for the whole chat again.
@@ -122,6 +122,8 @@ const EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max'])
 interface Turn {
   res: ServerResponse
   body: Json
+  /** Set for public API requests: the only accounts this request may use. */
+  allowed?: readonly string[] | undefined
   model: string
   started: boolean
   calls: number
@@ -210,6 +212,8 @@ function finishTurn(s: Session, reason: 'stop' | 'tool_calls'): void {
   if (t === undefined) return
   s.turn = undefined
   clearTimeout(t.quiet)
+  // Claude Code just renewed this account's login, so the model list can be checked now.
+  refreshModels()
   if (reason === 'stop' && s.claudeId !== undefined && s.reply !== undefined) {
     remember(s.key, { count: s.seen, asked: s.asked, claudeId: s.claudeId, reply: s.reply })
   }
@@ -253,7 +257,7 @@ function restartFresh(s: Session): boolean {
   s.turn = undefined
   checkpoints.delete(s.key)
   end(s)
-  chat(t.body, t.res)
+  chat(t.body, t.res, t.allowed)
   return true
 }
 
@@ -278,13 +282,14 @@ function onEvent(s: Session, e: Json): void {
       const text = String(e['result'] ?? (e['errors'] as unknown[] | undefined)?.join('\n') ?? e['subtype'] ?? 'Claude Code failed')
       if (LIMIT_HIT.test(text) && !LOGGED_OUT.test(text)) {
         markLimited(s.account)
-        const next = autoSwitchOn() ? nextUsable(s.account) : undefined
+        // A public API request moves on among its own accounts without changing the one DSH's chats use.
+        const next = t?.allowed !== undefined ? apiAccount(t.allowed) : autoSwitchOn() ? nextUsable(s.account) : undefined
         if (next !== undefined && t !== undefined && !t.started) {
           // Nothing reached the composer yet: the same request runs again on the next account.
-          switchTo(s.account, next)
+          if (t.allowed === undefined) switchTo(s.account, next)
           s.turn = undefined
           end(s)
-          chat(t.body, t.res)
+          chat(t.body, t.res, t.allowed)
           return
         }
         fail(s, `${text}${autoSwitchOn() ? '\nNo other Claude account has usage left.' : '\nTurn on automatic switching in Settings → Models → Claude Code to move to another account.'}`, 429)
@@ -360,18 +365,31 @@ function send(s: Session, text: string, images: readonly Json[] = []): void {
   s.child.stdin?.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content } })}\n`)
 }
 
-/** A DSH request: continue the matching Claude Code process, or start one. */
-function chat(body: Json, res: ServerResponse): void {
+/** For a public API request: the account DSH uses if it is allowed and has usage left, else the first allowed one that does. */
+export function apiAccount(allowed: readonly string[]): string | undefined {
+  const active = activeAccount()
+  return [...active !== undefined && allowed.includes(active) ? [active] : [], ...allowed].find(usable)
+}
+
+/**
+ * A chat request: continue the matching Claude Code process, or start one.
+ * @param allowed - for the public API, the accounts the request may use; DSH's own requests leave it out.
+ */
+export function chat(body: Json, res: ServerResponse, allowed?: readonly string[]): void {
   const messages = (body['messages'] ?? []) as ChatMessage[]
   const model = String(body['model'] ?? '')
   const effort = String(body['reasoning_effort'] ?? '')
   const tools = mcpTools(body['tools'])
-  let account = activeAccount()
-  if (account !== undefined && autoSwitchOn() && isLimited(account)) {
+  let account = allowed === undefined ? activeAccount() : apiAccount(allowed)
+  if (allowed === undefined && account !== undefined && autoSwitchOn() && isLimited(account)) {
     const next = nextUsable(account)
     if (next !== undefined) { switchTo(account, next); account = next }
   }
-  if (account === undefined) { json(res, 401, { error: { message: 'Add a Claude account in Settings → Models → Claude Code.' } }); return }
+  if (account === undefined) {
+    const message = allowed === undefined ? 'Add a Claude account in Settings → Models → Claude Code.' : 'None of the Claude accounts this API may use has usage left.'
+    json(res, allowed === undefined ? 401 : 429, { error: { message } })
+    return
+  }
   if (!listClaudeModels().some(m => m.id === model)) { json(res, 404, { error: { message: `Claude Code has no model named "${model}".` } }); return }
   const system = messages.filter(m => m.role === 'system' || m.role === 'developer').map(m => textOf(m.content)).join('\n\n')
   const firstUser = textOf(messages.find(m => m.role === 'user')?.content)
@@ -394,7 +412,7 @@ function chat(body: Json, res: ServerResponse): void {
   clearTimeout(live.idle)
   live.seen = messages.length + 1
   live.asked = fingerprint(messages)
-  const turn: Turn = { res, body, model, started: false, calls: 0 }
+  const turn: Turn = { res, body, allowed, model, started: false, calls: 0 }
   live.turn = turn
   const heartbeat = setInterval(() => { openStream(res); res.write(': working\n\n') }, HEARTBEAT_MS)
   res.on('close', () => {
@@ -465,7 +483,7 @@ function mcp(id: string, body: Json, res: ServerResponse): void {
 
 /* ---------------- HTTP ---------------- */
 
-function json(res: ServerResponse, status: number, body: unknown): void {
+export function json(res: ServerResponse, status: number, body: unknown): void {
   // A stream that is already open can only carry the error as an event.
   if (res.headersSent) { if (!res.writableEnded) sse(res, body); res.end(); return }
   res.writeHead(status, { 'content-type': 'application/json' })

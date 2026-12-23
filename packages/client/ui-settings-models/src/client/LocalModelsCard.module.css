@@ -253,3 +253,12 @@
 .codeRow { display: flex; gap: 8px; }
 .codeRow input { flex: 1; min-width: 0; }
 .link { padding: 0; border: 0; background: none; color: var(--dsw-alias-label-link, var(--dsw-alias-label-primary)); text-decoration: underline; cursor: pointer; font: inherit; }
+
+/* Claude Code → Public API */
+.api { display: flex; flex-direction: column; gap: 8px; padding: 8px 0; border-top: 1px solid var(--dsw-alias-border-subtle, rgba(127, 127, 127, 0.2)); border-bottom: 1px solid var(--dsw-alias-border-subtle, rgba(127, 127, 127, 0.2)); }
+.apiRow { display: flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 13px; animation: noticeIn 180ms ease-out; }
+.apiLabel { flex: none; width: 56px; color: var(--dsw-alias-label-tertiary); font-size: 12px; }
+.apiValue { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--dsw-font-mono, ui-monospace, monospace); font-size: 12px; user-select: all; }
+.apiAccounts { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0 10px; border: 0; font-size: 13px; }
+.apiAccounts legend { width: 100%; padding: 0 0 4px; color: var(--dsw-alias-label-tertiary); font-size: 12px; }
+.apiAccounts label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
