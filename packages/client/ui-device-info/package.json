@@ -55,6 +55,6 @@
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/cordis-plugin-loader": "workspace:~",
     "@deepseek-ai/dsh-util-values": "workspace:*",
-    "playwright": "^1.49.0"
+    "playwright": "^1.65.1"
   }
 }
